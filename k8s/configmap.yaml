@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ms-hola-config
+data:
+  PORT: "8000"
+  CHAO_URL: "http://ms-chao:8000"
