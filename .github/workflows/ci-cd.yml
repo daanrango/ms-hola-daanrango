@@ -1,0 +1,67 @@
+name: Continuous Integration / Deployment - ms-hola
+on:
+  push:
+    branches:
+      - main
+env:
+  IMAGE_NAME: daanrango/ms-hola
+jobs:
+  # Integración continua
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: daanrango
+          password: ${{ secrets.DOCKERHUB_PAT }}
+
+      - name: Build Docker image
+        run: |
+          docker build -t $IMAGE_NAME:${{ github.sha }} .
+
+      - name: Push Docker image
+        run: |
+          docker push $IMAGE_NAME:${{ github.sha }}
+
+  # Despliegue continuo
+  deploy:
+    runs-on: ubuntu-latest
+    needs: build
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install OpenShift CLI
+        uses: redhat-actions/openshift-tools-installer@v3
+        with:
+          oc: "4"
+
+      - name: Login to OpenShift
+        run: |
+          oc login \
+            --token="${{ secrets.OPENSHIFT_TOKEN }}" \
+            --server="${{ secrets.OPENSHIFT_SERVER }}"
+
+      - name: Select OpenShift project
+        run: |
+          oc project "${{ secrets.OPENSHIFT_NAMESPACE }}"
+
+      - name: Apply Kubernetes manifests
+        run: |
+          oc apply -f k8s/
+
+      - name: Update deployment image
+        run: |
+          oc set image deployment/ms-hola \
+            ms-hola=$IMAGE_NAME:${{ github.sha }}
+
+      - name: Verify deployment
+        run: |
+          oc rollout status deployment/ms-hola --timeout=300s
+          oc get pods -l app=ms-hola
